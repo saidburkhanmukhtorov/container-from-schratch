@@ -3,10 +3,26 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io/ioutil"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
 	"syscall"
+
+	"github.com/google/uuid"
 )
+
+type limits struct {
+	Limits []limit
+}
+
+type limit struct {
+	name  string
+	path  string
+	param string
+	value []byte
+}
 
 func main() {
 	runCmd := flag.NewFlagSet("run", flag.ExitOnError)
@@ -53,10 +69,7 @@ func run(args []string) {
 		Cloneflags: syscall.CLONE_NEWUTS,
 	}
 
-	err := cmd.Run()
-	if err != nil {
-		panic(err)
-	}
+	must(cmd.Run())
 }
 
 func child(args []string) {
@@ -67,12 +80,28 @@ func child(args []string) {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 
-	cmd.set
+	must(syscall.Sethostname([]byte(uuid.NewString())))
 
-	err := cmd.Run()
-	if err != nil {
-		panic(err)
-	}
+	must(syscall.Chroot("/home/saidburxon/ubuntufs/"))
+
+	must(syscall.Chdir("/"))
+
+	must(syscall.Mount("proc", "proc", "proc", 0, ""))
+	must(syscall.Mount("thing", "mytemp", "tmpfs", 0, ""))
+
+	must(cmd.Run())
+
+	must(syscall.Unmount("proc", 0))
+	must(syscall.Unmount("thing", 0))
+}
+
+func cg() {
+	cgroups := "/sys/fs/cgroup/"
+	pids := filepath.Join(cgroups, "pids")
+	os.MkdirAll(filepath.Join(pids, "saidburxon"), 0755)
+	must(ioutil.WriteFile(filepath.Join(pids, "saidburxon/pids.max"), []byte("20"), 0700))
+	must(ioutil.WriteFile(filepath.Join(pids, "saidburxon/notify_on_release"), []byte("1"), 0700))
+	must(ioutil.WriteFile(filepath.Join(pids, "saidburxon/cgroup.procs"), []byte(strconv.Itoa(os.Getpid())), 0700))
 }
 
 func must(err error) {
